@@ -86,6 +86,8 @@ external/   Prebuilt wgpu-native library and headers
 
 Corrections, new measurements and GPU kernels are welcome. See the [contributing guide](https://github.com/fluxions-labs/.github/blob/main/CONTRIBUTING.md).
 
-The bundled [wgpu-native](https://github.com/gfx-rs/wgpu-native) library and WebGPU headers keep their own licenses, in [external/wgpu-native](external/wgpu-native).
+## License
+
+[MIT](LICENSE). The bundled [wgpu-native](https://github.com/gfx-rs/wgpu-native) library and WebGPU headers keep their own licenses, in [external/wgpu-native](external/wgpu-native).
 
 fastBLAS is a [Fluxions Labs](https://github.com/fluxions-labs) project.
