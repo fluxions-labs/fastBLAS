@@ -43,4 +43,5 @@ target_compile_definitions(gpu_gemm PRIVATE
 )
 target_link_libraries(gpu_gemm PRIVATE ${WGPU_LIBS})
 
+enable_testing()
 add_subdirectory(cpu)
