@@ -1,119 +1,93 @@
-
-
 # fastBLAS
 
-Learning GEMM optimization from first principles.
+Matrix multiplication for Apple silicon, optimized one step at a time.
 
-The repository starts with a scalar CPU implementation and builds toward cache-blocked, vectorized kernels. A parallel GPU track implements the same ideas in WGSL using WebGPU.
+fastBLAS starts with three nested loops and adds one idea per level: register use, cache blocking, packing, NEON, threads. Every level is its own kernel, so you can read it, test it and measure what it gained. A second track does the same on the GPU with WebGPU.
 
-Every optimization is implemented as a separate kernel so performance and correctness can be measured independently.
+**Status:** Experimental. All CPU kernels are implemented and tested. On the GPU, only the naive kernel is done. This is a project for learning and measurement, not a replacement for a production BLAS.
 
-## CPU
+## Results
 
-`cpu/JOURNEY.md`
+Single-precision multiplication of two 1024 × 1024 matrices on an Apple M1:
 
-Progression from a naive triple loop to a blocked, vectorized GEMM.
+| Kernel | GFLOPS | Compared with naive |
+| --- | --- | --- |
+| L1 naive | 1.7 | 1× |
+| L3 register accumulation | 6.0 | 4× |
+| L6 cache blocking and packing | 13.6 | 8× |
+| L7 NEON | 33.9 | 20× |
+| L10 wide kernel with prefetching | 73.1 | 43× |
+| L8 NEON with OpenMP | 182.4 | 107× |
+| Apple Accelerate, for reference | 999.0 | 588× |
 
-Implemented
+Accelerate uses Apple's AMX hardware, which these kernels do not. [docs/benchmarks.md](docs/benchmarks.md) has every kernel and size, the setup, the spread between runs, and what did not help.
 
-* L1 — naive GEMM
-* L2 — loop reordering
-* L3 — register accumulation
-* L4 — micro-kernel
-* L5 — cache blocking
-* L6 — packing
-* L7 — NEON vectorization
-* L8 — OpenMP
-* L9–L14 — wider kernels, prefetching, BLIS 5-loop structure, autotuning, Strassen, roofline analysis
+## Quickstart
 
-## GPU
+You need an Apple silicon Mac, the Xcode command-line tools, CMake 3.20+ and OpenMP:
 
-`gpu/JOURNEY_GPU.md`
-
-The GPU track mirrors the CPU progression using WGSL.
-
-Implemented
-
-* benchmark harness
-* naive reference kernel
-
-Remaining
-
-* G3 — coalesced access
-* G4 — shared-memory tiling
-* G5 — register tiling
-* G6 — double buffering
-* G7–G8 — parameter tuning
-
-## Build
-
-```bash
-cmake -B build
+```sh
+brew install cmake libomp
+git clone https://github.com/fluxions-labs/fastBLAS
+cd fastBLAS
+cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --target test_gemm bench_gemm gpu_gemm
 ```
 
-CPU
+Check that every CPU kernel gives the right answer, then measure them:
 
-```bash
-./build/cpu/test_gemm
+```sh
+ctest --test-dir build --output-on-failure
 ./build/cpu/bench_gemm
 ```
 
-GPU
+Run the GPU kernel, which is checked against a CPU reference:
 
-```bash
+```sh
 ./build/gpu_gemm
-./build/gpu_gemm src/kernels/gemm/gemm_tiled_16x16.wgsl
 ```
 
-## Repository layout
+## Levels
+
+| CPU level | Idea | Status |
+| --- | --- | --- |
+| L1–L3 | Naive loops, loop order, register accumulation | Done |
+| L4–L6 | Micro-kernel, cache blocking, packing | Done |
+| L7–L8 | NEON, OpenMP | Done |
+| L9–L10 | Wider kernels, prefetching and pipelining | Done |
+| L11–L12 | BLIS five-loop structure, autotuning | Done |
+| L13 | Roofline analysis | Measurement exercise, no kernel |
+| L14 | One level of Strassen | Done |
+
+| GPU level | Idea | Status |
+| --- | --- | --- |
+| G1–G2 | Benchmark harness, naive kernel | Done |
+| G3–G8 | Coalesced access, tiling, double buffering, tuning | Planned; the tiled shaders are stubs |
+
+[cpu/JOURNEY.md](cpu/JOURNEY.md) and [gpu/JOURNEY_GPU.md](gpu/JOURNEY_GPU.md) explain each level and the problem it solves.
+
+## Layout
 
 ```text
-cpu/
-├── JOURNEY.md
-├── include/blas.h
-├── src/
-├── benchmark/
-└── test/
-
-gpu/
-├── JOURNEY_GPU.md
-└── src/kernels/gemm/
-
-benchmark/
-└── gpu_gemm.cpp
+cpu/        CPU kernels, tests, benchmark and guide
+gpu/        WGSL kernels and guide
+benchmark/  GPU benchmark
+docs/       Measured results
+external/   Prebuilt wgpu-native library and headers
 ```
 
-## Workflow
+## Limitations
 
-1. Read the next level.
-2. Implement the kernel.
-3. Verify correctness.
-4. Benchmark.
-5. Compare against the reference implementation.
+- It targets Apple silicon Macs only.
+- It supports single precision and row-major matrices, with no transpose options.
+- Kernels from L4 up are tested at one matrix size each.
 
-## Topics
+## Contributing
 
-* cache locality
-* register blocking
-* SIMD
-* memory bandwidth
-* instruction-level parallelism
-* shared memory
-* arithmetic intensity
-* roofline analysis
+Corrections, new measurements and GPU kernels are welcome. See the [contributing guide](https://github.com/fluxions-labs/.github/blob/main/CONTRIBUTING.md).
 
-## Target platform
+## License
 
-**CPU:** Apple M1 (NEON)
+[MIT](LICENSE). The bundled [wgpu-native](https://github.com/gfx-rs/wgpu-native) library and WebGPU headers keep their own licenses, in [external/wgpu-native](external/wgpu-native).
 
-**GPU:** Metal through WebGPU (`wgpu-native`)
-
-Performance is compared against Apple Accelerate and MLX, which use AMX hardware unavailable to NEON or WGSL kernels.
-
-## Current status
-
-* CPU: L1–L3 complete
-* GPU: benchmark harness and naive kernel complete
-* Remaining levels are provided as implementation stubs.
-
+fastBLAS is a [Fluxions Labs](https://github.com/fluxions-labs) project.
